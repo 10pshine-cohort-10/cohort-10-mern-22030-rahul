@@ -1,0 +1,17 @@
+require('dotenv').config(); // sab se upar rahe
+
+const app = require('./app');
+const logger = require('./utils/logger');
+const { testConnection } = require('./config/db');
+
+const PORT = process.env.PORT || 5000;
+
+(async () => {
+  try {
+    await testConnection();
+    app.listen(PORT, () => logger.info(`Server running on port ${PORT}`));
+  } catch (err) {
+    logger.error(err, 'Failed to start server');
+    process.exit(1);
+  }
+})();
