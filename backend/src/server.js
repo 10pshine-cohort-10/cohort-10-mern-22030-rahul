@@ -1,4 +1,4 @@
-require('dotenv').config(); // sab se upar rahe
+require('dotenv').config(); 
 
 const app = require('./app');
 const logger = require('./utils/logger');
