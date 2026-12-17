@@ -57,4 +57,11 @@ async function getProfile(id) {
   return user;
 }
 
-module.exports = { signup, login, getProfile };
+function validateJwtConfig() {
+  if (!process.env.JWT_SECRET) {
+    throw new Error('JWT_SECRET is not set');
+  }
+  // Galat JWT_EXPIRES_IN ho to yahan startup pe hi error aa jayega
+  signToken(0);
+}
+module.exports = { signup, login, getProfile, validateJwtConfig };
