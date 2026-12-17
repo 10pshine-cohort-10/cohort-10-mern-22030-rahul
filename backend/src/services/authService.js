@@ -4,6 +4,8 @@ const userModel = require('../models/userModel');
 const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
 
+const MAX_EMAIL_LENGTH = 255;
+
 function signToken(userId) {
   return jwt.sign({ id: userId }, process.env.JWT_SECRET, {
     expiresIn: process.env.JWT_EXPIRES_IN || '1d',
@@ -13,6 +15,10 @@ function signToken(userId) {
 async function signup({ name, email, password }) {
   const cleanName = name.trim();
   const cleanEmail = email.trim().toLowerCase();
+
+  if (cleanEmail.length > MAX_EMAIL_LENGTH) {
+  throw new AppError(`Email must be at most ${MAX_EMAIL_LENGTH} characters`, 400);
+}
 
   const existing = await userModel.findByEmail(cleanEmail);
   if (existing) {
