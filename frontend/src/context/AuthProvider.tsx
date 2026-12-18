@@ -40,8 +40,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then((profile) => {
         if (!cancelled) setUser(profile);
       })
-      .catch(() => {
-        if (!cancelled) {
+            .catch(() => {
+        // Sirf tab clear karo jab storage mein wahi token ho jo is request ne use kiya tha
+        if (!cancelled && readToken() === token) {
           saveToken(null);
           setToken(null);
           setUser(null);
