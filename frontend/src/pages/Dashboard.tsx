@@ -1,3 +1,15 @@
+import { useAuth } from '../hooks/useAuth';
+
 export default function Dashboard() {
-  return <h1>Dashboard</h1>;
+  const { user, logout } = useAuth();
+
+  return (
+    <main className="auth-page">
+      <h1>Dashboard</h1>
+      <p>Welcome, {user?.name}</p>
+      <button type="button" onClick={logout}>
+        Log out
+      </button>
+    </main>
+  );
 }
