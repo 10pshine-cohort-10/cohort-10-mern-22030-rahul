@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AuthContext } from './auth-context';
 import * as authService from '../services/authService';
+import { ApiError } from '../services/api';
 import type { User } from '../types/auth';
 
 const TOKEN_KEY = 'notes_app_token';
@@ -22,7 +23,7 @@ function saveToken(token: string | null) {
       localStorage.removeItem(TOKEN_KEY);
     }
   } catch {
-    // storage not available, the user will simply have to log in again
+    // storage not available, the session just will not survive a refresh
   }
 }
 
@@ -30,52 +31,62 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(readToken);
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState<boolean>(() => readToken() !== null);
+  // The token the app currently considers valid (kept in memory, not in storage)
+  const tokenRef = useRef<string | null>(token);
+
+  const applySession = useCallback((nextToken: string | null, nextUser: User | null) => {
+    tokenRef.current = nextToken;
+    saveToken(nextToken);
+    setToken(nextToken);
+    setUser(nextUser);
+    setLoading(false);
+  }, []);
 
   useEffect(() => {
     if (!token) return;
 
     let cancelled = false;
+    const isCurrent = () => !cancelled && tokenRef.current === token;
+
     authService
       .getProfile(token)
       .then((profile) => {
-        if (!cancelled) setUser(profile);
+        if (isCurrent()) setUser(profile);
       })
-            .catch(() => {
-        // Sirf tab clear karo jab storage mein wahi token ho jo is request ne use kiya tha
-        if (!cancelled && readToken() === token) {
-          saveToken(null);
-          setToken(null);
-          setUser(null);
+      .catch((err: unknown) => {
+        // Only an explicit 401 means the token is bad; network/server errors keep the session
+        if (isCurrent() && err instanceof ApiError && err.status === 401) {
+          applySession(null, null);
         }
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (isCurrent()) setLoading(false);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, applySession]);
 
-  const login = useCallback(async (email: string, password: string) => {
-    const result = await authService.login({ email, password });
-    saveToken(result.token);
-    setUser(result.user);
-    setToken(result.token);
-  }, []);
+  const login = useCallback(
+    async (email: string, password: string) => {
+      const result = await authService.login({ email, password });
+      applySession(result.token, result.user);
+    },
+    [applySession]
+  );
 
-  const signup = useCallback(async (name: string, email: string, password: string) => {
-    const result = await authService.signup({ name, email, password });
-    saveToken(result.token);
-    setUser(result.user);
-    setToken(result.token);
-  }, []);
+  const signup = useCallback(
+    async (name: string, email: string, password: string) => {
+      const result = await authService.signup({ name, email, password });
+      applySession(result.token, result.user);
+    },
+    [applySession]
+  );
 
   const logout = useCallback(() => {
-    saveToken(null);
-    setUser(null);
-    setToken(null);
-  }, []);
+    applySession(null, null);
+  }, [applySession]);
 
   const value = useMemo(
     () => ({ user, token, loading, login, signup, logout }),
