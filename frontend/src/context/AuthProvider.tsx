@@ -31,7 +31,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(readToken);
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState<boolean>(() => readToken() !== null);
-  // The token the app currently considers valid (kept in memory, not in storage)
+  const [restoreError, setRestoreError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  // The token the app currently considers valid (kept in memory)
   const tokenRef = useRef<string | null>(token);
 
   const applySession = useCallback((nextToken: string | null, nextUser: User | null) => {
@@ -39,6 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     saveToken(nextToken);
     setToken(nextToken);
     setUser(nextUser);
+    setRestoreError(false);
     setLoading(false);
   }, []);
 
@@ -51,22 +54,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     authService
       .getProfile(token)
       .then((profile) => {
-        if (isCurrent()) setUser(profile);
+        if (!isCurrent()) return;
+        setUser(profile);
+        setRestoreError(false);
+        setLoading(false);
       })
       .catch((err: unknown) => {
-        // Only an explicit 401 means the token is bad; network/server errors keep the session
-        if (isCurrent() && err instanceof ApiError && err.status === 401) {
-          applySession(null, null);
+        if (!isCurrent()) return;
+
+        if (err instanceof ApiError && err.status === 401) {
+          // Token rejected by the server. Do not wipe a newer token stored by another tab.
+          if (readToken() === token) {
+            saveToken(null);
+          }
+          tokenRef.current = null;
+          setToken(null);
+          setUser(null);
+        } else {
+          // Network error, timeout or server error: keep the stored session so it can be retried
+          setRestoreError(true);
         }
-      })
-      .finally(() => {
-        if (isCurrent()) setLoading(false);
+        setLoading(false);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [token, applySession]);
+  }, [token, attempt]);
+
+  const retryRestore = useCallback(() => {
+    setRestoreError(false);
+    setLoading(true);
+    setAttempt((value) => value + 1);
+  }, []);
 
   const login = useCallback(
     async (email: string, password: string) => {
@@ -89,8 +109,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [applySession]);
 
   const value = useMemo(
-    () => ({ user, token, loading, login, signup, logout }),
-    [user, token, loading, login, signup, logout]
+    () => ({ user, token, loading, restoreError, retryRestore, login, signup, logout }),
+    [user, token, loading, restoreError, retryRestore, login, signup, logout]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

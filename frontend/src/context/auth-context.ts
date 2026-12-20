@@ -5,6 +5,8 @@ export interface AuthContextValue {
   user: User | null;
   token: string | null;
   loading: boolean;
+  restoreError: boolean;
+  retryRestore: () => void;
   login: (email: string, password: string) => Promise<void>;
   signup: (name: string, email: string, password: string) => Promise<void>;
   logout: () => void;
