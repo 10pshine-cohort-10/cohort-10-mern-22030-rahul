@@ -21,3 +21,7 @@ app.use(notFound);      // hamesha routes ke baad
 app.use(errorHandler);  // hamesha sab se aakhir mein
 
 module.exports = app;
+
+const noteRoutes = require('./routes/noteRoutes');   
+
+app.use('/api/notes', noteRoutes);                  
