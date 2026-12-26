@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { ApiError } from '../services/api';
@@ -10,7 +10,12 @@ export default function Dashboard() {
   const [notes, setNotes] = useState<Note[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [deletingIds, setDeletingIds] = useState<number[]>([]);
+  const latestToken = useRef(token);
+
+  useEffect(() => {
+    latestToken.current = token;
+  }, [token]);
 
   useEffect(() => {
     if (!token) return;
@@ -36,16 +41,19 @@ export default function Dashboard() {
 
   const handleDelete = async (id: number) => {
     if (!token || !window.confirm('Delete this note?')) return;
-    setDeletingId(id);
+    setDeletingIds((ids) => [...ids, id]);
     setError('');
     try {
       await deleteNote(token, id);
       setNotes((current) => current.filter((note) => note.id !== id));
     } catch (err) {
-      if (err instanceof ApiError && err.status === 401) logout();
-      else setError(err instanceof Error ? err.message : 'Could not delete note');
+      if (err instanceof ApiError && err.status === 401) {
+        if (latestToken.current === token) logout();
+      } else {
+        setError(err instanceof Error ? err.message : 'Could not delete note');
+      }
     } finally {
-      setDeletingId(null);
+      setDeletingIds((ids) => ids.filter((x) => x !== id));
     }
   };
 
@@ -71,7 +79,7 @@ export default function Dashboard() {
             <small>{new Date(note.updated_at).toLocaleDateString()}</small>{' '}
             <button
               type="button"
-              disabled={deletingId === note.id}
+              disabled={deletingIds.includes(note.id)}
               onClick={() => handleDelete(note.id)}
             >
               Delete

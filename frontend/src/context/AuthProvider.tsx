@@ -35,8 +35,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [attempt, setAttempt] = useState(0);
   // The token the app currently considers valid (kept in memory)
   const tokenRef = useRef<string | null>(token);
+  // Used to ignore login/signup responses that arrive too late
+  const requestRef = useRef(0);
 
   const applySession = useCallback((nextToken: string | null, nextUser: User | null) => {
+    requestRef.current += 1;
     tokenRef.current = nextToken;
     saveToken(nextToken);
     setToken(nextToken);
@@ -90,7 +93,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(
     async (email: string, password: string) => {
+      const id = ++requestRef.current;
       const result = await authService.login({ email, password });
+      if (id !== requestRef.current) return;
       applySession(result.token, result.user);
     },
     [applySession]
@@ -98,7 +103,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signup = useCallback(
     async (name: string, email: string, password: string) => {
+      const id = ++requestRef.current;
       const result = await authService.signup({ name, email, password });
+      if (id !== requestRef.current) return;
       applySession(result.token, result.user);
     },
     [applySession]

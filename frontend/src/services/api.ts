@@ -77,6 +77,9 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     if (!response.ok) {
       throw new ApiError(data?.message ?? 'Something went wrong', response.status);
     }
+    if (data === null && response.status !== 204) {
+      throw new ApiError('Invalid server response', response.status);
+    }
     return data as T;
   } finally {
     clearTimeout(timer);
