@@ -1,15 +1,84 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
+import { ApiError } from '../services/api';
+import { deleteNote, getNotes } from '../services/notesApi';
+import type { Note } from '../services/notesApi';
 
 export default function Dashboard() {
-  const { user, logout } = useAuth();
+  const { user, token, logout } = useAuth();
+  const [notes, setNotes] = useState<Note[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+
+    getNotes(token)
+      .then((data) => {
+        if (!cancelled) setNotes(data);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        if (err instanceof ApiError && err.status === 401) logout();
+        else setError(err instanceof Error ? err.message : 'Could not load notes');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [token, logout]);
+
+  const handleDelete = async (id: number) => {
+    if (!token || !window.confirm('Delete this note?')) return;
+    setDeletingId(id);
+    setError('');
+    try {
+      await deleteNote(token, id);
+      setNotes((current) => current.filter((note) => note.id !== id));
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) logout();
+      else setError(err instanceof Error ? err.message : 'Could not delete note');
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   return (
-    <main className="auth-page">
+    <main style={{ maxWidth: 700, margin: '0 auto', padding: 24 }}>
       <h1>Dashboard</h1>
       <p>Welcome, {user?.name}</p>
-      <button type="button" onClick={logout}>
-        Log out
-      </button>
+      <p>
+        <Link to="/notes/new">+ New note</Link>{' '}
+        <button type="button" onClick={logout}>
+          Log out
+        </button>
+      </p>
+
+      {error && <p role="alert">{error}</p>}
+      {loading && <p>Loading notes...</p>}
+      {!loading && !error && notes.length === 0 && <p>No notes yet.</p>}
+
+      <ul>
+        {notes.map((note) => (
+          <li key={note.id}>
+            <Link to={`/notes/${note.id}`}>{note.title}</Link>{' '}
+            <small>{new Date(note.updated_at).toLocaleDateString()}</small>{' '}
+            <button
+              type="button"
+              disabled={deletingId === note.id}
+              onClick={() => handleDelete(note.id)}
+            >
+              Delete
+            </button>
+          </li>
+        ))}
+      </ul>
     </main>
   );
 }
